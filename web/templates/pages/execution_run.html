@@ -138,23 +138,46 @@
       <input type="hidden" name="csrf_token" value="{{.Shell.CSRFToken}}" />
       <div>
         <label class="form-label mb-1" style="font-size:12px;font-weight:500;">Execution status <span class="text-danger">*</span></label>
-        <select name="status" required class="form-select form-select-sm" style="height:36px;">
+        <div class="dropdown execution-status-picker" data-execution-status-picker>
+          <input type="hidden" name="status" value="{{.CaseItem.LatestStatus}}" data-execution-status-value />
+          <button type="button"
+                  class="form-control form-control-sm dropdown-toggle execution-status-trigger {{statusClass .CaseItem.LatestStatus}}"
+                  data-bs-toggle="dropdown"
+                  data-execution-status-trigger
+                  aria-haspopup="true"
+                  aria-expanded="false"
+                  aria-label="Execution status">
+            <span data-execution-status-label>{{.CaseItem.LatestStatus}}</span>
+          </button>
+          <div class="dropdown-menu w-100 execution-status-menu" role="menu">
           {{range .ExecStatues}}
-          <option value="{{.}}" {{if eq . $.CaseItem.LatestStatus}}selected{{end}}>{{.}}</option>
+            <button type="button"
+                    class="dropdown-item execution-status-option {{statusClass .}}"
+                    data-execution-status-option
+                    data-status-value="{{.}}"
+                    data-status-class="{{statusClass .}}"
+                    role="menuitemradio"
+                    aria-checked="{{if eq . $.CaseItem.LatestStatus}}true{{else}}false{{end}}">
+              <span class="execution-status-dot" aria-hidden="true"></span>
+              <span>{{.}}</span>
+              <span class="execution-status-check" data-status-check aria-hidden="true">{{if eq . $.CaseItem.LatestStatus}}&#10003;{{end}}</span>
+            </button>
           {{end}}
-        </select>
+          </div>
+        </div>
       </div>
       <div>
         <label class="form-label mb-1" style="font-size:12px;font-weight:500;">Actual result <span class="text-danger">*</span></label>
         <textarea name="actual_result" rows="2" required placeholder="Describe what actually happened during execution" class="form-control form-control-sm"></textarea>
       </div>
       <div>
-        <label class="form-label mb-1" style="font-size:12px;font-weight:500;">Execution notes <span class="text-danger">*</span></label>
-        <textarea name="notes" rows="2" required placeholder="Environment details, observations, or blockers" class="form-control form-control-sm"></textarea>
+        <label class="form-label mb-1" style="font-size:12px;font-weight:500;">Execution notes (optional)</label>
+        <textarea name="notes" rows="2" placeholder="Environment details, observations, or blockers" class="form-control form-control-sm"></textarea>
       </div>
       <div>
         <label class="form-label mb-1" style="font-size:12px;font-weight:500;">Attach evidence (optional, multiple files, max 50 MB each)</label>
-        <input name="evidence" type="file" multiple accept="image/*,video/*,.png,.jpg,.jpeg,.gif,.webp,.mp4,.webm,.mov,.ogg,.m4v,.pdf,.txt,.log,.csv,.json,.md" class="form-control form-control-sm" />
+        <input name="evidence" type="file" multiple data-evidence-paste accept="image/*,video/*,.png,.jpg,.jpeg,.gif,.webp,.mp4,.webm,.mov,.ogg,.m4v,.pdf,.txt,.log,.csv,.json,.md" class="form-control form-control-sm" />
+        <p data-evidence-paste-status class="mt-1 mb-0" style="font-size:10px;color:var(--muted-foreground);">Tip: paste a screenshot with Ctrl+V while focused in this form.</p>
         <p class="mt-1 mb-0" style="font-size:10px;color:var(--muted-foreground);">Allowed: Images, Videos (MP4, WebM, MOV, OGG), PDF, TXT, LOG, CSV, JSON, MD</p>
       </div>
       <button type="submit" class="v-btn-primary-sm justify-content-center" style="height:36px;">

@@ -35,6 +35,8 @@
   --status-progress-soft: oklch(0.96 0.035 255);
   --status-neutral: oklch(0.5 0.025 260);
   --status-neutral-soft: oklch(0.96 0.01 260);
+  --status-na: oklch(0.52 0.14 300);
+  --status-na-soft: oklch(0.96 0.035 300);
 
   /* Bootstrap 5 overrides */
   --bs-body-bg: var(--background);
@@ -761,6 +763,54 @@ a {
 .v-badge-blocked { background-color: var(--status-blocked-soft); color: var(--status-blocked); }
 .v-badge-progress { background-color: var(--status-progress-soft); color: var(--status-progress); }
 .v-badge-neutral { background-color: var(--status-neutral-soft); color: var(--status-neutral); }
+.v-badge-na { background-color: var(--status-na-soft); color: var(--status-na); }
+
+.execution-status-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 36px;
+  text-align: left;
+}
+
+.execution-status-menu {
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.execution-status-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 2px 4px;
+  width: calc(100% - 8px);
+  border-radius: 4px;
+  font-size: 12px;
+}
+
+.execution-status-option.v-badge-pass { background-color: var(--status-pass-soft); color: var(--status-pass); }
+.execution-status-option.v-badge-fail { background-color: var(--status-fail-soft); color: var(--status-fail); }
+.execution-status-option.v-badge-blocked { background-color: var(--status-blocked-soft); color: var(--status-blocked); }
+.execution-status-option.v-badge-progress { background-color: var(--status-progress-soft); color: var(--status-progress); }
+.execution-status-option.v-badge-neutral { background-color: var(--status-neutral-soft); color: var(--status-neutral); }
+.execution-status-option.v-badge-na { background-color: var(--status-na-soft); color: var(--status-na); }
+.execution-status-option:hover,
+.execution-status-option:focus {
+  filter: brightness(0.96);
+}
+
+.execution-status-dot {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 8px;
+  border-radius: 50%;
+  background-color: currentColor;
+}
+
+.execution-status-check {
+  margin-left: auto;
+  font-weight: 700;
+}
 
 /* Avatars */
 .v-avatar {

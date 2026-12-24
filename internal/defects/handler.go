@@ -160,14 +160,10 @@ func (h *Handler) CreateDefect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// If no existing test case is selected, require creating a new one in the Test Case Library.
+	// A test case is optional; create one in the library only when requested.
 	if input.TestCaseID == nil {
 		newTCTitle := strings.TrimSpace(r.FormValue("new_test_case_title"))
-		if newTCTitle == "" {
-			h.renderListError(w, r, actor, http.StatusUnprocessableEntity, "Select an existing test case or provide a new test case title to add to the Test Case Library.")
-			return
-		}
-		if h.libraryRepo != nil {
+		if newTCTitle != "" && h.libraryRepo != nil {
 			catID, _ := strconv.ParseInt(r.FormValue("new_test_case_category_id"), 10, 64)
 			if catID <= 0 {
 				if cats, catErr := h.libraryRepo.ListCategories(r.Context()); catErr == nil && len(cats) > 0 {

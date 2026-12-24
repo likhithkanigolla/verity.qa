@@ -308,7 +308,7 @@ func IsHTMX(r *http.Request) bool {
 
 func statusBadgeClass(status string) string {
 	switch status {
-	case "Passed", "Approved", "Closed", "Active", "Resolved", "Ready":
+	case "Passed", "Approved", "Closed", "Active", "Resolved", "Ready", "Completed":
 		return "v-badge-pass"
 	case "Failed", "Open", "Reopened":
 		return "v-badge-fail"
@@ -316,7 +316,9 @@ func statusBadgeClass(status string) string {
 		return "v-badge-blocked"
 	case "In progress", "Ready to retest", "In review":
 		return "v-badge-progress"
-	case "Not run", "Not applicable", "Not started", "Draft", "On hold", "Completed", "Archived", "Inactive", "Deprecated":
+	case "Not applicable":
+		return "v-badge-na"
+	case "Not run", "Not started", "Draft", "On hold", "Archived", "Inactive", "Deprecated":
 		return "v-badge-neutral"
 	default:
 		return "v-badge-neutral"

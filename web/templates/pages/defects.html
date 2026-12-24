@@ -128,7 +128,7 @@
           </div>
           <div class="row g-2">
             <div class="col-7">
-              <label class="form-label mb-1" style="font-size:12px;font-weight:500;">Related test cases (select one or more, or create below)</label>
+              <label class="form-label mb-1" style="font-size:12px;font-weight:500;">Related test cases (optional; select one or more, or create below)</label>
               <input type="search"
                      name="q"
                      placeholder="Search all test cases by code, title, module..."
@@ -195,7 +195,8 @@
           </div>
           <div>
             <label class="form-label mb-1" style="font-size:12px;font-weight:500;">Evidence attachment (optional, max 50 MB)</label>
-            <input name="evidence" type="file" accept="image/*,video/*,.png,.jpg,.jpeg,.gif,.webp,.mp4,.webm,.mov,.ogg,.m4v,.pdf,.txt,.log,.csv,.json,.md" class="form-control form-control-sm" />
+            <input name="evidence" type="file" data-evidence-paste accept="image/*,video/*,.png,.jpg,.jpeg,.gif,.webp,.mp4,.webm,.mov,.ogg,.m4v,.pdf,.txt,.log,.csv,.json,.md" class="form-control form-control-sm" />
+            <p data-evidence-paste-status class="mt-1 mb-0" style="font-size:10px;color:var(--muted-foreground);">Tip: paste a screenshot with Ctrl+V while focused in this form.</p>
           </div>
         </div>
         <div class="modal-footer">

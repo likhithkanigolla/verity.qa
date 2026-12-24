@@ -118,7 +118,8 @@
               hx-target="#defect-detail-content" hx-swap="innerHTML"
               class="d-flex align-items-center gap-2 border-top pt-2">
           <input type="hidden" name="csrf_token" value="{{.Shell.CSRFToken}}" />
-          <input name="evidence" type="file" multiple required accept="image/*,video/*,.png,.jpg,.jpeg,.gif,.webp,.mp4,.webm,.mov,.ogg,.m4v,.pdf,.txt,.log,.csv,.json,.md" class="form-control form-control-sm" />
+          <input name="evidence" type="file" multiple required data-evidence-paste accept="image/*,video/*,.png,.jpg,.jpeg,.gif,.webp,.mp4,.webm,.mov,.ogg,.m4v,.pdf,.txt,.log,.csv,.json,.md" class="form-control form-control-sm" />
+          <span data-evidence-paste-status class="small" style="color:var(--muted-foreground);">Paste a screenshot with Ctrl+V while focused here.</span>
           <button type="submit" class="v-btn-outline-sm flex-shrink-0">Upload</button>
         </form>
         {{end}}

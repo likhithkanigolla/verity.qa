@@ -431,8 +431,8 @@ func (h *Handler) RecordExecution(w http.ResponseWriter, r *http.Request) {
 		h.renderCaseRun(w, r, actor, id, caseItemID, "", "Please select a valid execution status.")
 		return
 	}
-	if input.ActualResult == "" || input.Notes == "" {
-		h.renderCaseRun(w, r, actor, id, caseItemID, "", "Actual result and execution notes are required.")
+	if input.ActualResult == "" {
+		h.renderCaseRun(w, r, actor, id, caseItemID, "", "Actual result is required.")
 		return
 	}
 

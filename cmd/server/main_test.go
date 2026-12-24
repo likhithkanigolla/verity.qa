@@ -1412,18 +1412,29 @@ func TestExecutionsWorkflowAndPermissions(t *testing.T) {
 		t.Fatalf("expected 403 for qa_engineer transitioning instance, got %d", recTrans.Code)
 	}
 
-	// Missing actual_result or notes is rejected with validation error.
+	// Actual result remains required when execution notes are optional.
 	badRunForm := url.Values{"status": {"Passed"}, "csrf_token": {"eng-csrf"}}
 	reqBadRun := httptest.NewRequest(http.MethodPost, "/executions/1/cases/1/run", strings.NewReader(badRunForm.Encode()))
 	reqBadRun.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	reqBadRun.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: "eng-tok"})
 	recBadRun := httptest.NewRecorder()
 	router.ServeHTTP(recBadRun, reqBadRun)
-	if !strings.Contains(recBadRun.Body.String(), "Actual result and execution notes are required.") {
-		t.Fatalf("expected validation error when actual_result/notes missing")
+	if !strings.Contains(recBadRun.Body.String(), "Actual result is required.") {
+		t.Fatalf("expected validation error when actual_result is missing")
 	}
 
-	// QA engineer records attempt 1 (In progress) and attempt 2 (Failed + evidence upload).
+	// Execution can be recorded without notes.
+	noNotesForm := url.Values{"status": {"In progress"}, "actual_result": {"Started"}, "csrf_token": {"eng-csrf"}}
+	reqNoNotes := httptest.NewRequest(http.MethodPost, "/executions/1/cases/1/run", strings.NewReader(noNotesForm.Encode()))
+	reqNoNotes.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	reqNoNotes.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: "eng-tok"})
+	recNoNotes := httptest.NewRecorder()
+	router.ServeHTTP(recNoNotes, reqNoNotes)
+	if recNoNotes.Code != http.StatusSeeOther && recNoNotes.Code != http.StatusOK {
+		t.Fatalf("expected execution without notes to succeed, got %d", recNoNotes.Code)
+	}
+
+	// QA engineer records another attempt (In progress) and a failed run with evidence.
 	run1Form := url.Values{"status": {"In progress"}, "actual_result": {"Started"}, "notes": {"Testing on Staging"}, "csrf_token": {"eng-csrf"}}
 	reqRun1 := httptest.NewRequest(http.MethodPost, "/executions/1/cases/1/run", strings.NewReader(run1Form.Encode()))
 	reqRun1.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -1466,10 +1477,17 @@ func TestExecutionsWorkflowAndPermissions(t *testing.T) {
 	reqRunPage.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: "admin-tok"})
 	recRunPage := httptest.NewRecorder()
 	router.ServeHTTP(recRunPage, reqRunPage)
-	if !strings.Contains(recRunPage.Body.String(), `value="Not applicable"`) {
+	if !strings.Contains(recRunPage.Body.String(), `data-status-value="Not applicable"`) {
 		t.Fatal("expected Not applicable execution status option")
 	}
-	notApplicableForm := url.Values{"status": {"Not applicable"}, "actual_result": {"Feature disabled in this build"}, "notes": {"Skipped per release scope"}, "csrf_token": {"eng-csrf"}}
+	runPageBody := recRunPage.Body.String()
+	if !strings.Contains(runPageBody, `data-status-value="Not run"`) ||
+		!strings.Contains(runPageBody, `data-status-class="v-badge-neutral"`) ||
+		!strings.Contains(runPageBody, `data-status-value="Not applicable"`) ||
+		!strings.Contains(runPageBody, `data-status-class="v-badge-na"`) {
+		t.Fatal("expected distinct color classes for Not run and Not applicable statuses")
+	}
+	notApplicableForm := url.Values{"status": {"Not applicable"}, "actual_result": {"Feature disabled in this build"}, "csrf_token": {"eng-csrf"}}
 	reqNotApplicable := httptest.NewRequest(http.MethodPost, "/executions/1/cases/1/run", strings.NewReader(notApplicableForm.Encode()))
 	reqNotApplicable.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	reqNotApplicable.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: "eng-tok"})
@@ -1938,21 +1956,21 @@ func TestCategoryDeleteMigrateAndDefectLibraryCreation(t *testing.T) {
 		t.Fatalf("expected 200 deleting+migrating category, got %d", recDelCat.Code)
 	}
 
-	// 2. Defect without test_case_id AND without new_test_case_title is rejected (422).
-	badDef := url.Values{
+	// 2. A defect can be reported without linking a test case.
+	standaloneDef := url.Values{
 		"csrf_token": {"admin-csrf"},
 		"project_id": {"1"},
-		"title":      {"Missing link bug"},
+		"title":      {"Standalone defect"},
 		"severity":   {"Medium"},
 		"priority":   {"P2"},
 	}
-	reqBadDef := httptest.NewRequest(http.MethodPost, "/defects", strings.NewReader(badDef.Encode()))
-	reqBadDef.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	reqBadDef.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: "admin-tok"})
-	recBadDef := httptest.NewRecorder()
-	router.ServeHTTP(recBadDef, reqBadDef)
-	if recBadDef.Code != http.StatusUnprocessableEntity {
-		t.Fatalf("expected 422 when defect has no test case and no new title, got %d", recBadDef.Code)
+	reqStandaloneDef := httptest.NewRequest(http.MethodPost, "/defects", strings.NewReader(standaloneDef.Encode()))
+	reqStandaloneDef.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	reqStandaloneDef.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: "admin-tok"})
+	recStandaloneDef := httptest.NewRecorder()
+	router.ServeHTTP(recStandaloneDef, reqStandaloneDef)
+	if recStandaloneDef.Code != http.StatusSeeOther {
+		t.Fatalf("expected 303 creating defect without test case, got %d", recStandaloneDef.Code)
 	}
 
 	// 3. Defect with new_test_case_title creates a library test case and links it.
@@ -2065,5 +2083,10 @@ func TestBasePathVeritySlug(t *testing.T) {
 	}
 	if strings.Contains(body, "Quality operations workspace") || strings.Contains(body, "Review assessments") {
 		t.Fatalf("expected removed sidebar items to be absent")
+	}
+
+	previewHTML := rewriteHTMLBasePath(`<button data-url="/executions/evidence/4">`, "/verity")
+	if !strings.Contains(previewHTML, `data-url="/verity/executions/evidence/4"`) {
+		t.Fatalf("expected evidence preview URL to include the base path, got %q", previewHTML)
 	}
 }
