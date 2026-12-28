@@ -7,10 +7,12 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
 
 	"verity-qa/internal/auth"
+	"verity-qa/internal/comments"
 	"verity-qa/internal/executions"
 	"verity-qa/internal/library"
 	"verity-qa/internal/projects"
@@ -38,29 +40,33 @@ type ListPageData struct {
 
 // DetailPageData is the view model for defect_detail.html.
 type DetailPageData struct {
-	Shell      web.ShellData
-	Defect     Defect
-	Evidence   []executions.EvidenceItem
-	AuditLogs  []AuditEntry
-	AllUsers   []users.User
-	Severities []string
-	Priorities []string
-	Statuses   []string
-	StepsText  string
-	UserRole   string
-	CanEdit    bool
-	Notice     string
-	Error      string
+	Shell        web.ShellData
+	Defect       Defect
+	Evidence     []executions.EvidenceItem
+	AuditLogs    []AuditEntry
+	AllUsers     []users.User
+	Severities   []string
+	Priorities   []string
+	Statuses     []string
+	StepsText    string
+	UserRole     string
+	CanEdit      bool
+	Comments     []comments.Comment
+	MentionUsers []comments.MentionUser
+	CanComment   bool
+	Notice       string
+	Error        string
 }
 
 // Handler serves Defect Management endpoints.
 type Handler struct {
-	repo        Repository
-	projectRepo projects.Repository
-	userRepo    users.Repository
-	libraryRepo library.Repository
-	storage     *executions.LocalEvidenceStorage
-	renderer    *web.Renderer
+	repo         Repository
+	projectRepo  projects.Repository
+	userRepo     users.Repository
+	libraryRepo  library.Repository
+	storage      *executions.LocalEvidenceStorage
+	commentsRepo comments.Repository
+	renderer     *web.Renderer
 }
 
 // NewHandler creates a defects Handler.
@@ -70,15 +76,17 @@ func NewHandler(
 	userRepo users.Repository,
 	libraryRepo library.Repository,
 	storage *executions.LocalEvidenceStorage,
+	commentsRepo comments.Repository,
 	renderer *web.Renderer,
 ) *Handler {
 	return &Handler{
-		repo:        repo,
-		projectRepo: projectRepo,
-		userRepo:    userRepo,
-		libraryRepo: libraryRepo,
-		storage:     storage,
-		renderer:    renderer,
+		repo:         repo,
+		projectRepo:  projectRepo,
+		userRepo:     userRepo,
+		libraryRepo:  libraryRepo,
+		storage:      storage,
+		commentsRepo: commentsRepo,
+		renderer:     renderer,
 	}
 }
 
@@ -160,14 +168,10 @@ func (h *Handler) CreateDefect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// If no existing test case is selected, require creating a new one in the Test Case Library.
+	// A test case is optional; create one in the library only when requested.
 	if input.TestCaseID == nil {
 		newTCTitle := strings.TrimSpace(r.FormValue("new_test_case_title"))
-		if newTCTitle == "" {
-			h.renderListError(w, r, actor, http.StatusUnprocessableEntity, "Select an existing test case or provide a new test case title to add to the Test Case Library.")
-			return
-		}
-		if h.libraryRepo != nil {
+		if newTCTitle != "" && h.libraryRepo != nil {
 			catID, _ := strconv.ParseInt(r.FormValue("new_test_case_category_id"), 10, 64)
 			if catID <= 0 {
 				if cats, catErr := h.libraryRepo.ListCategories(r.Context()); catErr == nil && len(cats) > 0 {
@@ -199,12 +203,12 @@ func (h *Handler) CreateDefect(w http.ResponseWriter, r *http.Request) {
 				ProjectID:       tcProjPtr,
 				OriginProjectID: &input.ProjectID,
 				Title:           newTCTitle,
-				Description:    "Created from defect: " + input.Title,
-				CategoryID:     catID,
-				Priority:       tcPriority,
-				Status:         "Draft",
-				Steps:          steps,
-				ExpectedResult: exp,
+				Description:     "Created from defect: " + input.Title,
+				CategoryID:      catID,
+				Priority:        tcPriority,
+				Status:          "Draft",
+				Steps:           steps,
+				ExpectedResult:  exp,
 			}, actor)
 			if tcErr != nil {
 				status := http.StatusUnprocessableEntity
@@ -272,6 +276,56 @@ func (h *Handler) ShowDefect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.renderDetail(w, r, actor, id, "", "")
+}
+
+// AddComment handles POST /defects/{id}/comments.
+func (h *Handler) AddComment(w http.ResponseWriter, r *http.Request) {
+	actor, _ := auth.UserFromContext(r.Context())
+	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
+	if err != nil || id <= 0 {
+		http.NotFound(w, r)
+		return
+	}
+	if actor == nil || actor.Role == "viewer" {
+		http.Error(w, comments.ErrForbidden.Error(), http.StatusForbidden)
+		return
+	}
+	if h.commentsRepo == nil {
+		http.Error(w, "Discussion is unavailable.", http.StatusServiceUnavailable)
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		h.renderDetail(w, r, actor, id, "", "Invalid form submission.")
+		return
+	}
+	body := strings.TrimSpace(r.FormValue("body"))
+	if body == "" || utf8.RuneCountInString(body) > comments.MaxCommentLength {
+		h.renderDetail(w, r, actor, id, "", "Comments must contain 1 to 5000 characters.")
+		return
+	}
+	mentionIDs, err := comments.ParseMentionIDs(r.FormValue("mention_ids"))
+	if err != nil {
+		h.renderDetail(w, r, actor, id, "", "Select valid project users to mention.")
+		return
+	}
+	if err := h.commentsRepo.AddDefect(r.Context(), id, body, mentionIDs, actor); err != nil {
+		switch {
+		case errors.Is(err, comments.ErrForbidden):
+			http.Error(w, err.Error(), http.StatusForbidden)
+		case errors.Is(err, comments.ErrTargetNotFound):
+			http.NotFound(w, r)
+		case errors.Is(err, comments.ErrInvalidMentions):
+			h.renderDetail(w, r, actor, id, "", "Select valid project users to mention.")
+		default:
+			http.Error(w, "Unable to add defect comment.", http.StatusInternalServerError)
+		}
+		return
+	}
+	if web.IsHTMX(r) {
+		h.renderDetail(w, r, actor, id, "Comment added.", "")
+		return
+	}
+	http.Redirect(w, r, "/defects/"+strconv.FormatInt(id, 10), http.StatusSeeOther)
 }
 
 // UpdateDefect handles POST /defects/{id}/update.
@@ -549,21 +603,54 @@ func (h *Handler) renderDetail(w http.ResponseWriter, r *http.Request, actor *au
 		return
 	}
 
+	var discussion []comments.Comment
+	var mentionUsers []comments.MentionUser
+	if h.commentsRepo != nil {
+		discussion, err = h.commentsRepo.ListDefect(r.Context(), id, actor)
+		if err != nil {
+			if errors.Is(err, comments.ErrForbidden) {
+				http.Error(w, err.Error(), http.StatusForbidden)
+				return
+			}
+			if errors.Is(err, comments.ErrTargetNotFound) {
+				http.NotFound(w, r)
+				return
+			}
+			http.Error(w, "Failed to load defect discussion.", http.StatusInternalServerError)
+			return
+		}
+		mentionUsers, err = h.commentsRepo.MentionUsersForDefect(r.Context(), id, actor)
+		if err != nil {
+			if errors.Is(err, comments.ErrForbidden) {
+				http.Error(w, err.Error(), http.StatusForbidden)
+				return
+			}
+			if errors.Is(err, comments.ErrTargetNotFound) {
+				http.NotFound(w, r)
+				return
+			}
+			http.Error(w, "Failed to load discussion mention users.", http.StatusInternalServerError)
+			return
+		}
+	}
 	allUsers, _ := h.userRepo.ListActive(r.Context())
 	data := DetailPageData{
-		Shell:      web.ShellDataForUser(d.Code+" | Verity QA", d.Code, "defects", actor),
-		Defect:     d,
-		Evidence:   evs,
-		AuditLogs:  logs,
-		AllUsers:   allUsers,
-		Severities: ValidSeverities,
-		Priorities: ValidPriorities,
-		Statuses:   ValidStatuses,
-		StepsText:  strings.Join(d.ReproductionSteps, "\n"),
-		UserRole:   role,
-		CanEdit:    CanEditDefect(actor, role),
-		Notice:     notice,
-		Error:      errMsg,
+		Shell:        web.ShellDataForUser(d.Code+" | Verity QA", d.Code, "defects", actor),
+		Defect:       d,
+		Evidence:     evs,
+		AuditLogs:    logs,
+		AllUsers:     allUsers,
+		Severities:   ValidSeverities,
+		Priorities:   ValidPriorities,
+		Statuses:     ValidStatuses,
+		StepsText:    strings.Join(d.ReproductionSteps, "\n"),
+		UserRole:     role,
+		CanEdit:      CanEditDefect(actor, role),
+		Comments:     discussion,
+		MentionUsers: mentionUsers,
+		CanComment:   h.commentsRepo != nil && comments.CanComment(actor, role),
+		Notice:       notice,
+		Error:        errMsg,
 	}
 
 	if web.IsHTMX(r) && r.Header.Get("HX-Target") == "defect-detail-content" {

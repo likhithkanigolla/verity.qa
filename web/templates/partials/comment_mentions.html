@@ -1,0 +1,17 @@
+{{define "comment_mention_controls"}}
+<input type="hidden" name="mention_ids" data-mention-ids value="" />
+{{if .MentionUsers}}
+<div class="d-flex flex-wrap align-items-center gap-2">
+  <label class="visually-hidden" for="comment-mention-user">Mention a teammate</label>
+  <select id="comment-mention-user" data-mention-picker class="form-select form-select-sm" style="max-width:240px;">
+    <option value="">Choose a teammate to mention</option>
+    <option value="all" data-mention-name="all">Everyone in this project (@all)</option>
+    {{range .MentionUsers}}
+    <option value="{{.ID}}" data-mention-name="{{.FullName}}">{{.FullName}}</option>
+    {{end}}
+  </select>
+  <button type="button" data-mention-add class="v-btn-outline-sm">Insert mention</button>
+  <span data-mention-feedback aria-live="polite" style="font-size:10px;color:var(--muted-foreground);"></span>
+</div>
+{{end}}
+{{end}}

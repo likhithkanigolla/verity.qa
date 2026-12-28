@@ -29,16 +29,16 @@
   <!-- Project-wise Scope Switcher -->
   <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
     <span style="font-size:11px;color:var(--muted-foreground);font-weight:500;">Project scope:</span>
-    <a href="/traceability?project=0"
-       hx-get="/traceability?project=0"
+    <a href="/traceability?project=0&q={{urlquery .Filter.Query}}&status={{urlquery .Filter.Status}}&coverage={{urlquery .Filter.Coverage}}"
+       hx-get="/traceability?project=0&q={{urlquery .Filter.Query}}&status={{urlquery .Filter.Status}}&coverage={{urlquery .Filter.Coverage}}"
        hx-target="#traceability-content"
        hx-swap="outerHTML"
        hx-push-url="true"
        class="{{if eq .Filter.ProjectID 0}}v-btn-primary-sm{{else}}v-btn-outline-sm{{end}}"
        style="height:28px;padding:0 10px;font-size:11px;">All projects</a>
     {{range .Projects}}
-    <a href="/traceability?project={{.ID}}"
-       hx-get="/traceability?project={{.ID}}"
+    <a href="/traceability?project={{.ID}}&q={{urlquery $.Filter.Query}}&status={{urlquery $.Filter.Status}}&coverage={{urlquery $.Filter.Coverage}}"
+       hx-get="/traceability?project={{.ID}}&q={{urlquery $.Filter.Query}}&status={{urlquery $.Filter.Status}}&coverage={{urlquery $.Filter.Coverage}}"
        hx-target="#traceability-content"
        hx-swap="outerHTML"
        hx-push-url="true"
@@ -72,6 +72,7 @@
   <form class="d-flex flex-wrap align-items-center gap-2 mb-3"
         hx-get="/traceability"
         hx-target="#traceability-table"
+        hx-replace-url="true"
         hx-trigger="input changed delay:250ms from:find input, change from:find select">
     <div class="position-relative flex-grow-1" style="min-width:200px;max-width:300px;">
       <span class="v-search-icon">{{template "icon" "search"}}</span>

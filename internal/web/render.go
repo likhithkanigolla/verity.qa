@@ -14,21 +14,13 @@ import (
 
 // NavItem represents a single link in the primary sidebar navigation.
 type NavItem struct {
-	Key        string
-	Label      string
-	Href       string
-	Icon       string
+	Key         string
+	Label       string
+	Href        string
+	Icon        string
 	BadgeCount  int
 	AdminOnly   bool
 	AdminOrLead bool
-}
-
-// Notification represents an item shown in the topbar notification popover.
-type Notification struct {
-	Title string
-	Body  string
-	Href  string
-	Label string
 }
 
 // ShellData holds the shared layout data required by the base application shell.
@@ -43,20 +35,18 @@ type ShellData struct {
 	ActiveProjectName string
 	SidebarProjects   []auth.ProjectNavOption
 	UserID            int64
-	UserName         string
-	UserRole         string
-	UserRoleLabel    string
-	UserInitials     string
-	IsAdmin          bool
-	CSRFToken        string
-	WorkspaceName    string
-	WorkspaceBadge   string
-	BuildTag         string
-	PulseProject     string
-	PulseReadiness   int
-	PulseHref        string
-	Notifications    []Notification
-	NotificationText string
+	UserName          string
+	UserRole          string
+	UserRoleLabel     string
+	UserInitials      string
+	IsAdmin           bool
+	CSRFToken         string
+	WorkspaceName     string
+	WorkspaceBadge    string
+	BuildTag          string
+	PulseProject      string
+	PulseReadiness    int
+	PulseHref         string
 }
 
 // ShellDataForUser builds ShellData populated from the authenticated session user.
@@ -130,27 +120,18 @@ func ShellDataForUser(pageTitle, breadcrumbTitle, activeNav string, user *auth.S
 		ActiveProjectName: activeProjName,
 		SidebarProjects:   sidebarProjects,
 		UserID:            userID,
-		UserName:        userName,
-		UserRole:        userRole,
-		UserRoleLabel:   FormatRole(userRole),
-		UserInitials:    userInitials,
-		IsAdmin:         isAdmin,
-		CSRFToken:       csrfToken,
-		WorkspaceName:   "Quality operations",
-		WorkspaceBadge:  "QA",
-		BuildTag:        "Verity QA",
-		PulseProject:    "Release gates",
-		PulseReadiness:  0,
-		PulseHref:       "/releases",
-		Notifications: []Notification{
-			{
-				Title: "Release readiness",
-				Body:  "Review live testing completion and open defect blockers before release.",
-				Href:  "/releases",
-				Label: "View release readiness",
-			},
-		},
-		NotificationText: "Release readiness",
+		UserName:          userName,
+		UserRole:          userRole,
+		UserRoleLabel:     FormatRole(userRole),
+		UserInitials:      userInitials,
+		IsAdmin:           isAdmin,
+		CSRFToken:         csrfToken,
+		WorkspaceName:     "Quality operations",
+		WorkspaceBadge:    "QA",
+		BuildTag:          "Verity QA",
+		PulseProject:      "Release gates",
+		PulseReadiness:    0,
+		PulseHref:         "/releases",
 	}
 }
 
@@ -202,7 +183,12 @@ func NewRenderer(templateDir string) (*Renderer, error) {
 		"formatRole":    FormatRole,
 		"add":           func(a, b int) int { return a + b },
 		"sub":           func(a, b int) int { return a - b },
-		"deref":         func(p *int64) int64 { if p == nil { return 0 }; return *p },
+		"deref": func(p *int64) int64 {
+			if p == nil {
+				return 0
+			}
+			return *p
+		},
 	}
 
 	parsed := make(map[string]*template.Template, len(pages))
@@ -308,7 +294,7 @@ func IsHTMX(r *http.Request) bool {
 
 func statusBadgeClass(status string) string {
 	switch status {
-	case "Passed", "Approved", "Closed", "Active", "Resolved", "Ready":
+	case "Passed", "Approved", "Closed", "Active", "Resolved", "Ready", "Completed":
 		return "v-badge-pass"
 	case "Failed", "Open", "Reopened":
 		return "v-badge-fail"
@@ -316,7 +302,9 @@ func statusBadgeClass(status string) string {
 		return "v-badge-blocked"
 	case "In progress", "Ready to retest", "In review":
 		return "v-badge-progress"
-	case "Not run", "Not applicable", "Not started", "Draft", "On hold", "Completed", "Archived", "Inactive", "Deprecated":
+	case "Not applicable":
+		return "v-badge-na"
+	case "Not run", "Not started", "Draft", "On hold", "Archived", "Inactive", "Deprecated":
 		return "v-badge-neutral"
 	default:
 		return "v-badge-neutral"
