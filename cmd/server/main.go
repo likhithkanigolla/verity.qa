@@ -18,6 +18,7 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 
 	"verity-qa/internal/auth"
+	"verity-qa/internal/comments"
 	"verity-qa/internal/db"
 	"verity-qa/internal/defects"
 	"verity-qa/internal/excel"
@@ -37,13 +38,14 @@ import (
 type AppDeps struct {
 	BasePath        string
 	Renderer        *web.Renderer
-	Pinger       db.Pinger
-	AuthStore    auth.SessionStore
-	UserRepo     users.Repository
+	Pinger          db.Pinger
+	AuthStore       auth.SessionStore
+	UserRepo        users.Repository
 	ProjectRepo     projects.Repository
 	LibraryRepo     library.Repository
 	ExecutionRepo   executions.Repository
 	DefectRepo      defects.Repository
+	CommentsRepo    comments.Repository
 	TraceRepo       traceability.Repository
 	ReleaseRepo     releases.Repository
 	ReportRepo      reports.Repository
@@ -114,6 +116,7 @@ func main() {
 		LibraryRepo:     library.NewStore(pool),
 		ExecutionRepo:   executions.NewStore(pool),
 		DefectRepo:      defects.NewStore(pool),
+		CommentsRepo:    comments.NewStore(pool),
 		TraceRepo:       traceability.NewStore(pool),
 		ReleaseRepo:     releases.NewStore(pool),
 		ReportRepo:      reports.NewStore(pool),
@@ -236,7 +239,10 @@ func mountAppRoutes(r chi.Router, deps AppDeps) {
 		protected.Post("/library/{id}/update", libraryHandler.UpdateTestCase)
 		protected.Post("/library/{id}/archive", libraryHandler.ArchiveTestCase)
 
-		execHandler := executions.NewHandler(deps.ExecutionRepo, deps.ProjectRepo, deps.UserRepo, deps.LibraryRepo, deps.EvidenceStorage, deps.Renderer)
+		execHandler := executions.NewHandler(deps.ExecutionRepo, deps.ProjectRepo, deps.UserRepo, deps.LibraryRepo, deps.EvidenceStorage, deps.CommentsRepo, deps.Renderer)
+		notificationHandler := comments.NewNotificationHandler(deps.CommentsRepo, deps.Renderer, normalizeBasePath(deps.BasePath))
+		protected.Get("/notifications", notificationHandler.List)
+		protected.Post("/notifications/{id}/open", notificationHandler.Open)
 		protected.Get("/executions", execHandler.ListInstances)
 		protected.Post("/executions", execHandler.CreateInstance)
 		protected.Get("/executions/evidence/{evidenceID}", execHandler.DownloadEvidence)
@@ -249,9 +255,10 @@ func mountAppRoutes(r chi.Router, deps AppDeps) {
 		protected.Post("/executions/{id}/cases/{caseItemID}/remove", execHandler.RemoveCase)
 		protected.Get("/executions/{id}/cases/{caseItemID}", execHandler.ShowCaseExecution)
 		protected.Post("/executions/{id}/cases/{caseItemID}/run", execHandler.RecordExecution)
+		protected.Post("/executions/{id}/cases/{caseItemID}/comments", execHandler.AddComment)
 		protected.Post("/executions/{id}/cases/{caseItemID}/edit", execHandler.EditCaseSpec)
 
-		defectHandler := defects.NewHandler(deps.DefectRepo, deps.ProjectRepo, deps.UserRepo, deps.LibraryRepo, deps.EvidenceStorage, deps.Renderer)
+		defectHandler := defects.NewHandler(deps.DefectRepo, deps.ProjectRepo, deps.UserRepo, deps.LibraryRepo, deps.EvidenceStorage, deps.CommentsRepo, deps.Renderer)
 		protected.Get("/defects", defectHandler.ListDefects)
 		protected.Post("/defects", defectHandler.CreateDefect)
 		protected.Get("/defects/test-cases/search", defectHandler.SearchTestCases)
@@ -259,6 +266,7 @@ func mountAppRoutes(r chi.Router, deps AppDeps) {
 		protected.Get("/defects/{id}", defectHandler.ShowDefect)
 		protected.Post("/defects/{id}/update", defectHandler.UpdateDefect)
 		protected.Post("/defects/{id}/evidence", defectHandler.AddEvidence)
+		protected.Post("/defects/{id}/comments", defectHandler.AddComment)
 
 		reportHandler := reports.NewHandler(deps.ReportRepo, deps.ProjectRepo, deps.ExecutionRepo, deps.Renderer)
 		protected.Get("/reports", reportHandler.ShowReports)

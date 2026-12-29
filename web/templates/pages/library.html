@@ -60,6 +60,7 @@
         class="d-flex flex-wrap align-items-center gap-2 mb-3"
         hx-get="/library"
         hx-target="#library-table"
+        hx-replace-url="true"
         hx-trigger="input changed delay:250ms from:find input, change from:find select">
     <div class="position-relative flex-grow-1" style="min-width:220px;max-width:340px;">
       <span class="v-search-icon">{{template "icon" "search"}}</span>
@@ -305,12 +306,12 @@
       {{if gt .Result.Page 1}}
       <button type="button" class="v-btn-xs"
               hx-get="/library?q={{.Filter.Query}}&category={{.Filter.CategoryID}}&priority={{.Filter.Priority}}&status={{.Filter.Status}}&sort={{.Filter.SortBy}}&page={{sub .Result.Page 1}}"
-              hx-target="#library-table">Previous</button>
+              hx-target="#library-table" hx-push-url="true">Previous</button>
       {{end}}
       {{if lt .Result.Page .Result.TotalPages}}
       <button type="button" class="v-btn-xs"
               hx-get="/library?q={{.Filter.Query}}&category={{.Filter.CategoryID}}&priority={{.Filter.Priority}}&status={{.Filter.Status}}&sort={{.Filter.SortBy}}&page={{add .Result.Page 1}}"
-              hx-target="#library-table">Next</button>
+              hx-target="#library-table" hx-push-url="true">Next</button>
       {{end}}
     </div>
   </div>

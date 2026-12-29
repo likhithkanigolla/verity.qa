@@ -4,10 +4,25 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Sign in | Verity QA</title>
+  <script>
+    (function () {
+      var theme;
+      try { theme = localStorage.getItem("verity_theme"); } catch (e) {}
+      if (theme !== "light" && theme !== "dark") {
+        theme = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      }
+      document.documentElement.setAttribute("data-theme", theme);
+    })();
+  </script>
   <link rel="stylesheet" href="/static/vendor/bootstrap/bootstrap.min.css" />
-  <link rel="stylesheet" href="/static/css/verity.css" />
+  <link rel="stylesheet" href="/static/css/verity.css?v=7" />
 </head>
 <body class="d-flex min-vh-100 align-items-center justify-content-center p-3" style="background-color:var(--muted);">
+  <button type="button" data-theme-toggle class="v-theme-toggle position-fixed top-0 end-0 m-3" aria-pressed="false" aria-label="Switch to dark mode">
+    <span data-theme-icon="moon">{{template "icon" "moon"}}</span>
+    <span data-theme-icon="sun" class="d-none">{{template "icon" "sun"}}</span>
+    <span data-theme-label>Dark mode</span>
+  </button>
   <div class="w-100" style="max-width:390px;">
     <div class="v-panel p-4 shadow-sm">
       <div class="d-flex align-items-center gap-2 mb-4">
@@ -45,5 +60,6 @@
       Accounts are provisioned by your workspace administrator.
     </p>
   </div>
+  <script src="/static/js/verity.js?v=7"></script>
 </body>
 </html>

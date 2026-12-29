@@ -8,10 +8,12 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
 
 	"verity-qa/internal/auth"
+	"verity-qa/internal/comments"
 	"verity-qa/internal/library"
 	"verity-qa/internal/projects"
 	"verity-qa/internal/users"
@@ -49,45 +51,50 @@ type DetailPageData struct {
 
 // CaseRunPageData is the view model for execution_run.html.
 type CaseRunPageData struct {
-	Shell       web.ShellData
-	Instance    Instance
-	CaseItem    InstanceCase
-	History     []ExecutionRecord
-	ExecStatues []string
-	UserRole    string
-	CanExecute  bool
-	CanEditSpec bool
-	Categories  []CategoryOption
-	Priorities  []string
-	Statuses    []string
-	StepsText   string
-	PrevCase    *InstanceCase
-	NextCase    *InstanceCase
-	CaseIndex   int
-	TotalCases  int
-	Notice      string
-	Error       string
+	Shell        web.ShellData
+	Instance     Instance
+	CaseItem     InstanceCase
+	History      []ExecutionRecord
+	ExecStatues  []string
+	UserRole     string
+	CanExecute   bool
+	CanEditSpec  bool
+	Categories   []CategoryOption
+	Priorities   []string
+	Statuses     []string
+	StepsText    string
+	PrevCase     *InstanceCase
+	NextCase     *InstanceCase
+	CaseIndex    int
+	TotalCases   int
+	Comments     []comments.Comment
+	MentionUsers []comments.MentionUser
+	CanComment   bool
+	Notice       string
+	Error        string
 }
 
 // Handler serves testing instance, assignment, execution, and evidence endpoints.
 type Handler struct {
-	repo        Repository
-	projectRepo projects.Repository
-	userRepo    users.Repository
-	libraryRepo library.Repository
-	storage     *LocalEvidenceStorage
-	renderer    *web.Renderer
+	repo         Repository
+	projectRepo  projects.Repository
+	userRepo     users.Repository
+	libraryRepo  library.Repository
+	storage      *LocalEvidenceStorage
+	commentsRepo comments.Repository
+	renderer     *web.Renderer
 }
 
 // NewHandler creates an executions Handler.
-func NewHandler(repo Repository, projectRepo projects.Repository, userRepo users.Repository, libraryRepo library.Repository, storage *LocalEvidenceStorage, renderer *web.Renderer) *Handler {
+func NewHandler(repo Repository, projectRepo projects.Repository, userRepo users.Repository, libraryRepo library.Repository, storage *LocalEvidenceStorage, commentsRepo comments.Repository, renderer *web.Renderer) *Handler {
 	return &Handler{
-		repo:        repo,
-		projectRepo: projectRepo,
-		userRepo:    userRepo,
-		libraryRepo: libraryRepo,
-		storage:     storage,
-		renderer:    renderer,
+		repo:         repo,
+		projectRepo:  projectRepo,
+		userRepo:     userRepo,
+		libraryRepo:  libraryRepo,
+		storage:      storage,
+		commentsRepo: commentsRepo,
+		renderer:     renderer,
 	}
 }
 
@@ -397,6 +404,57 @@ func (h *Handler) ShowCaseExecution(w http.ResponseWriter, r *http.Request) {
 	h.renderCaseRun(w, r, actor, id, caseItemID, "", "")
 }
 
+// AddComment handles POST /executions/{id}/cases/{caseItemID}/comments.
+func (h *Handler) AddComment(w http.ResponseWriter, r *http.Request) {
+	actor, _ := auth.UserFromContext(r.Context())
+	id, idErr := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
+	caseItemID, caseErr := strconv.ParseInt(chi.URLParam(r, "caseItemID"), 10, 64)
+	if idErr != nil || caseErr != nil || id <= 0 || caseItemID <= 0 {
+		http.NotFound(w, r)
+		return
+	}
+	if actor == nil || actor.Role == "viewer" {
+		http.Error(w, comments.ErrForbidden.Error(), http.StatusForbidden)
+		return
+	}
+	if h.commentsRepo == nil {
+		http.Error(w, "Discussion is unavailable.", http.StatusServiceUnavailable)
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		h.renderCaseRun(w, r, actor, id, caseItemID, "", "Invalid form submission.")
+		return
+	}
+	body := strings.TrimSpace(r.FormValue("body"))
+	if body == "" || utf8.RuneCountInString(body) > comments.MaxCommentLength {
+		h.renderCaseRun(w, r, actor, id, caseItemID, "", "Comments must contain 1 to 5000 characters.")
+		return
+	}
+	mentionIDs, err := comments.ParseMentionIDs(r.FormValue("mention_ids"))
+	if err != nil {
+		h.renderCaseRun(w, r, actor, id, caseItemID, "", "Select valid project users to mention.")
+		return
+	}
+	if err := h.commentsRepo.AddExecutionCase(r.Context(), id, caseItemID, body, mentionIDs, actor); err != nil {
+		switch {
+		case errors.Is(err, comments.ErrForbidden):
+			http.Error(w, err.Error(), http.StatusForbidden)
+		case errors.Is(err, comments.ErrTargetNotFound):
+			http.NotFound(w, r)
+		case errors.Is(err, comments.ErrInvalidMentions):
+			h.renderCaseRun(w, r, actor, id, caseItemID, "", "Select valid project users to mention.")
+		default:
+			http.Error(w, "Unable to add execution comment.", http.StatusInternalServerError)
+		}
+		return
+	}
+	if web.IsHTMX(r) {
+		h.renderCaseRun(w, r, actor, id, caseItemID, "Comment added.", "")
+		return
+	}
+	http.Redirect(w, r, fmt.Sprintf("/executions/%d/cases/%d", id, caseItemID), http.StatusSeeOther)
+}
+
 // RecordExecution handles POST /executions/{id}/cases/{caseItemID}/run.
 func (h *Handler) RecordExecution(w http.ResponseWriter, r *http.Request) {
 	actor, _ := auth.UserFromContext(r.Context())
@@ -431,8 +489,8 @@ func (h *Handler) RecordExecution(w http.ResponseWriter, r *http.Request) {
 		h.renderCaseRun(w, r, actor, id, caseItemID, "", "Please select a valid execution status.")
 		return
 	}
-	if input.ActualResult == "" || input.Notes == "" {
-		h.renderCaseRun(w, r, actor, id, caseItemID, "", "Actual result and execution notes are required.")
+	if input.ActualResult == "" {
+		h.renderCaseRun(w, r, actor, id, caseItemID, "", "Actual result is required.")
 		return
 	}
 
@@ -708,26 +766,59 @@ func (h *Handler) renderCaseRun(w http.ResponseWriter, r *http.Request, actor *a
 
 	cats, _ := h.repo.ListCategories(r.Context())
 	canEditSpec := h.libraryRepo != nil && library.CanManageLibrary(actor) && caseItem.LatestStatus == "Not run" && caseItem.ExecutionCount == 0
+	var discussion []comments.Comment
+	var mentionUsers []comments.MentionUser
+	if h.commentsRepo != nil {
+		discussion, err = h.commentsRepo.ListExecutionCase(r.Context(), id, caseItemID, actor)
+		if err != nil {
+			if errors.Is(err, comments.ErrForbidden) {
+				http.Error(w, err.Error(), http.StatusForbidden)
+				return
+			}
+			if errors.Is(err, comments.ErrTargetNotFound) {
+				http.NotFound(w, r)
+				return
+			}
+			http.Error(w, "Failed to load execution discussion.", http.StatusInternalServerError)
+			return
+		}
+		mentionUsers, err = h.commentsRepo.MentionUsersForExecutionCase(r.Context(), id, caseItemID, actor)
+		if err != nil {
+			if errors.Is(err, comments.ErrForbidden) {
+				http.Error(w, err.Error(), http.StatusForbidden)
+				return
+			}
+			if errors.Is(err, comments.ErrTargetNotFound) {
+				http.NotFound(w, r)
+				return
+			}
+			http.Error(w, "Failed to load discussion mention users.", http.StatusInternalServerError)
+			return
+		}
+	}
 
 	data := CaseRunPageData{
-		Shell:       web.ShellDataForUser(caseItem.TestCaseCode+" · "+inst.Name, caseItem.TestCaseCode, "executions", actor),
-		Instance:    inst,
-		CaseItem:    caseItem,
-		History:     history,
-		ExecStatues: ValidExecutionStatus,
-		UserRole:    role,
-		CanExecute:  CanExecuteCase(actor, role, caseItem.AssigneeID),
-		CanEditSpec: canEditSpec,
-		Categories:  cats,
-		Priorities:  library.ValidPriorities,
-		Statuses:    library.ValidStatuses,
-		StepsText:   strings.Join(caseItem.Steps, "\n"),
-		PrevCase:    prevCase,
-		NextCase:    nextCase,
-		CaseIndex:   caseIndex,
-		TotalCases:  totalCases,
-		Notice:      notice,
-		Error:       errMsg,
+		Shell:        web.ShellDataForUser(caseItem.TestCaseCode+" · "+inst.Name, caseItem.TestCaseCode, "executions", actor),
+		Instance:     inst,
+		CaseItem:     caseItem,
+		History:      history,
+		ExecStatues:  ValidExecutionStatus,
+		UserRole:     role,
+		CanExecute:   CanExecuteCase(actor, role, caseItem.AssigneeID),
+		CanEditSpec:  canEditSpec,
+		Categories:   cats,
+		Priorities:   library.ValidPriorities,
+		Statuses:     library.ValidStatuses,
+		StepsText:    strings.Join(caseItem.Steps, "\n"),
+		PrevCase:     prevCase,
+		NextCase:     nextCase,
+		CaseIndex:    caseIndex,
+		TotalCases:   totalCases,
+		Comments:     discussion,
+		MentionUsers: mentionUsers,
+		CanComment:   h.commentsRepo != nil && comments.CanComment(actor, role),
+		Notice:       notice,
+		Error:        errMsg,
 	}
 
 	if web.IsHTMX(r) && r.Header.Get("HX-Target") == "execution-run-content" {

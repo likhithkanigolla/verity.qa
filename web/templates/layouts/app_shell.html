@@ -6,8 +6,18 @@
   <meta name="csrf-token" content="{{.Shell.CSRFToken}}" />
   <title>{{.Shell.PageTitle}}</title>
   <meta name="description" content="A focused workspace for software quality operations, test execution and release readiness." />
+  <script>
+    (function () {
+      var theme;
+      try { theme = localStorage.getItem("verity_theme"); } catch (e) {}
+      if (theme !== "light" && theme !== "dark") {
+        theme = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      }
+      document.documentElement.setAttribute("data-theme", theme);
+    })();
+  </script>
   <link rel="stylesheet" href="/static/vendor/bootstrap/bootstrap.min.css" />
-  <link rel="stylesheet" href="/static/css/verity.css?v=2" />
+  <link rel="stylesheet" href="/static/css/verity.css?v=7" />
 </head>
 <body>
   <a href="#main-content" class="visually-hidden-focusable p-2 bg-white border rounded position-absolute top-0 start-0 m-2" style="z-index:2000;">Skip to main content</a>
@@ -74,8 +84,8 @@
 
   <script src="/static/vendor/bootstrap/bootstrap.bundle.min.js"></script>
   <script src="/static/vendor/htmx/htmx.min.js"></script>
-  <script src="/static/js/verity.js?v=2"></script>
-  <script src="/static/js/table-filter.js?v=2"></script>
+  <script src="/static/js/verity.js?v=7"></script>
+  <script src="/static/js/table-filter.js?v=3"></script>
   <script src="/static/js/tour.js?v=2"></script>
 </body>
 </html>

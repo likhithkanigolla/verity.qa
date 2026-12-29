@@ -11,11 +11,13 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"verity-qa/internal/auth"
+	"verity-qa/internal/comments"
 	"verity-qa/internal/defects"
 	"verity-qa/internal/excel"
 	"verity-qa/internal/executions"
@@ -577,6 +579,90 @@ type memDefectRepo struct {
 	projRepo *memProjectRepo
 }
 
+type memCommentsRepo struct {
+	executionCases     map[int64][]comments.Comment
+	defects            map[int64][]comments.Comment
+	mentionUsers       []comments.MentionUser
+	notifications      map[int64][]comments.MentionNotification
+	nextNotificationID int64
+}
+
+func (m *memCommentsRepo) ListExecutionCase(_ context.Context, _, caseItemID int64, _ *auth.SessionUser) ([]comments.Comment, error) {
+	return m.executionCases[caseItemID], nil
+}
+func (m *memCommentsRepo) MentionUsersForExecutionCase(_ context.Context, _, _ int64, actor *auth.SessionUser) ([]comments.MentionUser, error) {
+	return m.otherMentionUsers(actor), nil
+}
+func (m *memCommentsRepo) AddExecutionCase(_ context.Context, _, caseItemID int64, body string, mentionIDs []int64, actor *auth.SessionUser) error {
+	if actor == nil || actor.Role == "viewer" {
+		return comments.ErrForbidden
+	}
+	m.executionCases[caseItemID] = append(m.executionCases[caseItemID], comments.Comment{
+		ID: int64(len(m.executionCases[caseItemID]) + 1), AuthorName: actor.FullName, AuthorInitials: actor.Initials,
+		AuthorTone: actor.AvatarTone, Body: body, CreatedAt: time.Now(),
+	})
+	m.addNotifications(actor, body, mentionIDs, "/executions/1/cases/"+strconv.FormatInt(caseItemID, 10))
+	return nil
+}
+func (m *memCommentsRepo) ListDefect(_ context.Context, defectID int64, _ *auth.SessionUser) ([]comments.Comment, error) {
+	return m.defects[defectID], nil
+}
+func (m *memCommentsRepo) MentionUsersForDefect(_ context.Context, _ int64, actor *auth.SessionUser) ([]comments.MentionUser, error) {
+	return m.otherMentionUsers(actor), nil
+}
+func (m *memCommentsRepo) AddDefect(_ context.Context, defectID int64, body string, mentionIDs []int64, actor *auth.SessionUser) error {
+	if actor == nil || actor.Role == "viewer" {
+		return comments.ErrForbidden
+	}
+	m.defects[defectID] = append(m.defects[defectID], comments.Comment{
+		ID: int64(len(m.defects[defectID]) + 1), AuthorName: actor.FullName, AuthorInitials: actor.Initials,
+		AuthorTone: actor.AvatarTone, Body: body, CreatedAt: time.Now(),
+	})
+	m.addNotifications(actor, body, mentionIDs, "/defects/"+strconv.FormatInt(defectID, 10))
+	return nil
+}
+func (m *memCommentsRepo) otherMentionUsers(actor *auth.SessionUser) []comments.MentionUser {
+	var list []comments.MentionUser
+	for _, user := range m.mentionUsers {
+		if actor == nil || actor.ID != user.ID {
+			list = append(list, user)
+		}
+	}
+	return list
+}
+func (m *memCommentsRepo) addNotifications(actor *auth.SessionUser, body string, mentionIDs []int64, href string) {
+	for _, mentionID := range mentionIDs {
+		if mentionID != comments.MentionAllID {
+			continue
+		}
+		mentionIDs = make([]int64, 0, len(m.mentionUsers))
+		for _, user := range m.mentionUsers {
+			if user.ID != actor.ID {
+				mentionIDs = append(mentionIDs, user.ID)
+			}
+		}
+		break
+	}
+	for _, userID := range mentionIDs {
+		m.nextNotificationID++
+		m.notifications[userID] = append(m.notifications[userID], comments.MentionNotification{
+			ID: m.nextNotificationID, ActorName: actor.FullName, Body: body, CreatedAt: time.Now(), Href: href,
+		})
+	}
+}
+func (m *memCommentsRepo) ListMentionNotifications(_ context.Context, userID int64) ([]comments.MentionNotification, error) {
+	return m.notifications[userID], nil
+}
+func (m *memCommentsRepo) ReadMentionNotification(_ context.Context, notificationID, userID int64) (string, error) {
+	for i := range m.notifications[userID] {
+		if m.notifications[userID][i].ID == notificationID {
+			m.notifications[userID][i].Read = true
+			return m.notifications[userID][i].Href, nil
+		}
+	}
+	return "", comments.ErrNotificationNotFound
+}
+
 func (m *memDefectRepo) List(_ context.Context, _ *auth.SessionUser, _ defects.ListFilter) ([]defects.Defect, error) {
 	return m.items, nil
 }
@@ -1002,8 +1088,9 @@ func setupTestRouter(t *testing.T, pinger stubPinger) (http.Handler, *memUserRep
 
 	sessions := &memSessionStore{
 		users: map[string]*auth.SessionUser{
-			"admin-tok": {ID: 1, Email: "admin@verity.qa", FullName: "Admin User", Initials: "AU", Role: "admin", IsActive: true, CSRFToken: "admin-csrf"},
-			"eng-tok":   {ID: 2, Email: "eng@verity.qa", FullName: "QA Engineer", Initials: "QE", Role: "qa_engineer", IsActive: true, CSRFToken: "eng-csrf"},
+			"admin-tok":  {ID: 1, Email: "admin@verity.qa", FullName: "Admin User", Initials: "AU", Role: "admin", IsActive: true, CSRFToken: "admin-csrf"},
+			"eng-tok":    {ID: 2, Email: "eng@verity.qa", FullName: "QA Engineer", Initials: "QE", Role: "qa_engineer", IsActive: true, CSRFToken: "eng-csrf"},
+			"viewer-tok": {ID: 3, Email: "viewer@verity.qa", FullName: "Viewer User", Initials: "VU", Role: "viewer", IsActive: true, CSRFToken: "viewer-csrf"},
 		},
 	}
 	uRepo := &memUserRepo{list: []users.User{
@@ -1043,6 +1130,15 @@ func setupTestRouter(t *testing.T, pinger stubPinger) (http.Handler, *memUserRep
 
 	tRepo := &memTraceRepo{linked: make(map[int64][]traceability.LinkedTestCase), projRepo: pRepo}
 	rRepo := &memReleaseRepo{projRepo: pRepo}
+	commentsRepo := &memCommentsRepo{
+		executionCases: make(map[int64][]comments.Comment),
+		defects:        make(map[int64][]comments.Comment),
+		mentionUsers: []comments.MentionUser{
+			{ID: 1, FullName: "Admin User"},
+			{ID: 2, FullName: "QA Engineer"},
+		},
+		notifications: make(map[int64][]comments.MentionNotification),
+	}
 
 	router := newRouter(AppDeps{
 		Renderer:        renderer,
@@ -1053,6 +1149,7 @@ func setupTestRouter(t *testing.T, pinger stubPinger) (http.Handler, *memUserRep
 		LibraryRepo:     lRepo,
 		ExecutionRepo:   eRepo,
 		DefectRepo:      dRepo,
+		CommentsRepo:    commentsRepo,
 		TraceRepo:       tRepo,
 		ReleaseRepo:     rRepo,
 		ReportRepo:      stubReportRepo{},
@@ -1412,18 +1509,29 @@ func TestExecutionsWorkflowAndPermissions(t *testing.T) {
 		t.Fatalf("expected 403 for qa_engineer transitioning instance, got %d", recTrans.Code)
 	}
 
-	// Missing actual_result or notes is rejected with validation error.
+	// Actual result remains required when execution notes are optional.
 	badRunForm := url.Values{"status": {"Passed"}, "csrf_token": {"eng-csrf"}}
 	reqBadRun := httptest.NewRequest(http.MethodPost, "/executions/1/cases/1/run", strings.NewReader(badRunForm.Encode()))
 	reqBadRun.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	reqBadRun.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: "eng-tok"})
 	recBadRun := httptest.NewRecorder()
 	router.ServeHTTP(recBadRun, reqBadRun)
-	if !strings.Contains(recBadRun.Body.String(), "Actual result and execution notes are required.") {
-		t.Fatalf("expected validation error when actual_result/notes missing")
+	if !strings.Contains(recBadRun.Body.String(), "Actual result is required.") {
+		t.Fatalf("expected validation error when actual_result is missing")
 	}
 
-	// QA engineer records attempt 1 (In progress) and attempt 2 (Failed + evidence upload).
+	// Execution can be recorded without notes.
+	noNotesForm := url.Values{"status": {"In progress"}, "actual_result": {"Started"}, "csrf_token": {"eng-csrf"}}
+	reqNoNotes := httptest.NewRequest(http.MethodPost, "/executions/1/cases/1/run", strings.NewReader(noNotesForm.Encode()))
+	reqNoNotes.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	reqNoNotes.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: "eng-tok"})
+	recNoNotes := httptest.NewRecorder()
+	router.ServeHTTP(recNoNotes, reqNoNotes)
+	if recNoNotes.Code != http.StatusSeeOther && recNoNotes.Code != http.StatusOK {
+		t.Fatalf("expected execution without notes to succeed, got %d", recNoNotes.Code)
+	}
+
+	// QA engineer records another attempt (In progress) and a failed run with evidence.
 	run1Form := url.Values{"status": {"In progress"}, "actual_result": {"Started"}, "notes": {"Testing on Staging"}, "csrf_token": {"eng-csrf"}}
 	reqRun1 := httptest.NewRequest(http.MethodPost, "/executions/1/cases/1/run", strings.NewReader(run1Form.Encode()))
 	reqRun1.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -1463,13 +1571,48 @@ func TestExecutionsWorkflowAndPermissions(t *testing.T) {
 	}
 
 	reqRunPage := httptest.NewRequest(http.MethodGet, "/executions/1/cases/1", nil)
-	reqRunPage.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: "admin-tok"})
+	reqRunPage.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: "eng-tok"})
 	recRunPage := httptest.NewRecorder()
 	router.ServeHTTP(recRunPage, reqRunPage)
-	if !strings.Contains(recRunPage.Body.String(), `value="Not applicable"`) {
+	if !strings.Contains(recRunPage.Body.String(), `data-status-value="Not applicable"`) {
 		t.Fatal("expected Not applicable execution status option")
 	}
-	notApplicableForm := url.Values{"status": {"Not applicable"}, "actual_result": {"Feature disabled in this build"}, "notes": {"Skipped per release scope"}, "csrf_token": {"eng-csrf"}}
+	runPageBody := recRunPage.Body.String()
+	if !strings.Contains(runPageBody, `data-status-value="Not run"`) ||
+		!strings.Contains(runPageBody, `data-status-class="v-badge-neutral"`) ||
+		!strings.Contains(runPageBody, `data-status-value="Not applicable"`) ||
+		!strings.Contains(runPageBody, `data-status-class="v-badge-na"`) {
+		t.Fatal("expected distinct color classes for Not run and Not applicable statuses")
+	}
+	if !strings.Contains(runPageBody, `name="body"`) {
+		t.Fatal("expected non-viewer QA engineer to see the execution comment form")
+	}
+	executionComment := url.Values{"body": {"Retested the latest build."}, "csrf_token": {"eng-csrf"}}
+	reqExecutionComment := httptest.NewRequest(http.MethodPost, "/executions/1/cases/1/comments", strings.NewReader(executionComment.Encode()))
+	reqExecutionComment.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	reqExecutionComment.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: "eng-tok"})
+	recExecutionComment := httptest.NewRecorder()
+	router.ServeHTTP(recExecutionComment, reqExecutionComment)
+	if recExecutionComment.Code != http.StatusSeeOther {
+		t.Fatalf("expected QA engineer comment to succeed, got %d", recExecutionComment.Code)
+	}
+	reqCommentedRun := httptest.NewRequest(http.MethodGet, "/executions/1/cases/1", nil)
+	reqCommentedRun.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: "eng-tok"})
+	recCommentedRun := httptest.NewRecorder()
+	router.ServeHTTP(recCommentedRun, reqCommentedRun)
+	if !strings.Contains(recCommentedRun.Body.String(), "Retested the latest build.") {
+		t.Fatal("expected execution comment to render after posting")
+	}
+	viewerExecutionComment := url.Values{"body": {"Viewer should not post."}, "csrf_token": {"viewer-csrf"}}
+	reqViewerExecutionComment := httptest.NewRequest(http.MethodPost, "/executions/1/cases/1/comments", strings.NewReader(viewerExecutionComment.Encode()))
+	reqViewerExecutionComment.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	reqViewerExecutionComment.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: "viewer-tok"})
+	recViewerExecutionComment := httptest.NewRecorder()
+	router.ServeHTTP(recViewerExecutionComment, reqViewerExecutionComment)
+	if recViewerExecutionComment.Code != http.StatusForbidden {
+		t.Fatalf("expected viewer execution comment to be forbidden, got %d", recViewerExecutionComment.Code)
+	}
+	notApplicableForm := url.Values{"status": {"Not applicable"}, "actual_result": {"Feature disabled in this build"}, "csrf_token": {"eng-csrf"}}
 	reqNotApplicable := httptest.NewRequest(http.MethodPost, "/executions/1/cases/1/run", strings.NewReader(notApplicableForm.Encode()))
 	reqNotApplicable.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	reqNotApplicable.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: "eng-tok"})
@@ -1554,6 +1697,86 @@ func TestDefectsAndReports(t *testing.T) {
 	if recDetail.Code != http.StatusOK || !strings.Contains(recDetail.Body.String(), "BUG-462") || !strings.Contains(recDetail.Body.String(), "bug.png") {
 		t.Fatalf("expected defect detail with BUG-462 and bug.png, got %d", recDetail.Code)
 	}
+	if !strings.Contains(recDetail.Body.String(), `data-mention-name="QA Engineer"`) ||
+		!strings.Contains(recDetail.Body.String(), `value="all" data-mention-name="all"`) {
+		t.Fatal("expected defect discussion to offer project teammates for mentions")
+	}
+	defectComment := url.Values{
+		"body":        {"Fix verified on staging. @QA Engineer"},
+		"mention_ids": {"2"},
+		"csrf_token":  {"admin-csrf"},
+	}
+	reqDefectComment := httptest.NewRequest(http.MethodPost, "/defects/1/comments", strings.NewReader(defectComment.Encode()))
+	reqDefectComment.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	reqDefectComment.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: "admin-tok"})
+	recDefectComment := httptest.NewRecorder()
+	router.ServeHTTP(recDefectComment, reqDefectComment)
+	if recDefectComment.Code != http.StatusSeeOther {
+		t.Fatalf("expected defect comment to succeed, got %d", recDefectComment.Code)
+	}
+	defectAllComment := url.Values{
+		"body":        {"Please review this update. @all"},
+		"mention_ids": {"all"},
+		"csrf_token":  {"admin-csrf"},
+	}
+	reqDefectAllComment := httptest.NewRequest(http.MethodPost, "/defects/1/comments", strings.NewReader(defectAllComment.Encode()))
+	reqDefectAllComment.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	reqDefectAllComment.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: "admin-tok"})
+	recDefectAllComment := httptest.NewRecorder()
+	router.ServeHTTP(recDefectAllComment, reqDefectAllComment)
+	if recDefectAllComment.Code != http.StatusSeeOther {
+		t.Fatalf("expected @all defect comment to succeed, got %d", recDefectAllComment.Code)
+	}
+	reqCommentedDefect := httptest.NewRequest(http.MethodGet, "/defects/1", nil)
+	reqCommentedDefect.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: "admin-tok"})
+	recCommentedDefect := httptest.NewRecorder()
+	router.ServeHTTP(recCommentedDefect, reqCommentedDefect)
+	if !strings.Contains(recCommentedDefect.Body.String(), "Fix verified on staging. @QA Engineer") {
+		t.Fatal("expected defect comment to render after posting")
+	}
+	reqNotifications := httptest.NewRequest(http.MethodGet, "/notifications", nil)
+	reqNotifications.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: "eng-tok"})
+	recNotifications := httptest.NewRecorder()
+	router.ServeHTTP(recNotifications, reqNotifications)
+	if recNotifications.Code != http.StatusOK ||
+		!strings.Contains(recNotifications.Body.String(), "Admin User mentioned you") ||
+		!strings.Contains(recNotifications.Body.String(), "Please review this update. @all") {
+		t.Fatalf("expected mention notification for tagged user, got %d", recNotifications.Code)
+	}
+	openNotification := url.Values{"csrf_token": {"eng-csrf"}}
+	reqOpenNotification := httptest.NewRequest(http.MethodPost, "/notifications/1/open", strings.NewReader(openNotification.Encode()))
+	reqOpenNotification.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	reqOpenNotification.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: "eng-tok"})
+	recOpenNotification := httptest.NewRecorder()
+	router.ServeHTTP(recOpenNotification, reqOpenNotification)
+	if recOpenNotification.Code != http.StatusSeeOther || recOpenNotification.Header().Get("Location") != "/defects/1" {
+		t.Fatalf("expected notification to mark read and open defect discussion, got %d", recOpenNotification.Code)
+	}
+	openAllNotification := url.Values{"csrf_token": {"eng-csrf"}}
+	reqOpenAllNotification := httptest.NewRequest(http.MethodPost, "/notifications/2/open", strings.NewReader(openAllNotification.Encode()))
+	reqOpenAllNotification.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	reqOpenAllNotification.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: "eng-tok"})
+	recOpenAllNotification := httptest.NewRecorder()
+	router.ServeHTTP(recOpenAllNotification, reqOpenAllNotification)
+	if recOpenAllNotification.Code != http.StatusSeeOther {
+		t.Fatalf("expected @all notification to open, got %d", recOpenAllNotification.Code)
+	}
+	reqReadNotifications := httptest.NewRequest(http.MethodGet, "/notifications", nil)
+	reqReadNotifications.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: "eng-tok"})
+	recReadNotifications := httptest.NewRecorder()
+	router.ServeHTTP(recReadNotifications, reqReadNotifications)
+	if !strings.Contains(recReadNotifications.Body.String(), `data-unread-count="0"`) {
+		t.Fatal("expected opened mention notification to be marked read")
+	}
+	viewerDefectComment := url.Values{"body": {"Viewer should not post."}, "csrf_token": {"viewer-csrf"}}
+	reqViewerDefectComment := httptest.NewRequest(http.MethodPost, "/defects/1/comments", strings.NewReader(viewerDefectComment.Encode()))
+	reqViewerDefectComment.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	reqViewerDefectComment.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: "viewer-tok"})
+	recViewerDefectComment := httptest.NewRecorder()
+	router.ServeHTTP(recViewerDefectComment, reqViewerDefectComment)
+	if recViewerDefectComment.Code != http.StatusForbidden {
+		t.Fatalf("expected viewer defect comment to be forbidden, got %d", recViewerDefectComment.Code)
+	}
 
 	reqDL := httptest.NewRequest(http.MethodGet, "/defects/evidence/1", nil)
 	reqDL.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: "admin-tok"})
@@ -1601,6 +1824,9 @@ func TestAllNavigationRoutesAndReleaseRedirect(t *testing.T) {
 		router.ServeHTTP(rec, req)
 		if rec.Code != http.StatusOK {
 			t.Errorf("expected 200 for %s, got %d", path, rec.Code)
+		}
+		if path != "/" && !strings.Contains(rec.Body.String(), `hx-replace-url="true"`) {
+			t.Errorf("expected %s filter state to be reflected in the URL", path)
 		}
 	}
 
@@ -1938,31 +2164,31 @@ func TestCategoryDeleteMigrateAndDefectLibraryCreation(t *testing.T) {
 		t.Fatalf("expected 200 deleting+migrating category, got %d", recDelCat.Code)
 	}
 
-	// 2. Defect without test_case_id AND without new_test_case_title is rejected (422).
-	badDef := url.Values{
+	// 2. A defect can be reported without linking a test case.
+	standaloneDef := url.Values{
 		"csrf_token": {"admin-csrf"},
 		"project_id": {"1"},
-		"title":      {"Missing link bug"},
+		"title":      {"Standalone defect"},
 		"severity":   {"Medium"},
 		"priority":   {"P2"},
 	}
-	reqBadDef := httptest.NewRequest(http.MethodPost, "/defects", strings.NewReader(badDef.Encode()))
-	reqBadDef.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	reqBadDef.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: "admin-tok"})
-	recBadDef := httptest.NewRecorder()
-	router.ServeHTTP(recBadDef, reqBadDef)
-	if recBadDef.Code != http.StatusUnprocessableEntity {
-		t.Fatalf("expected 422 when defect has no test case and no new title, got %d", recBadDef.Code)
+	reqStandaloneDef := httptest.NewRequest(http.MethodPost, "/defects", strings.NewReader(standaloneDef.Encode()))
+	reqStandaloneDef.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	reqStandaloneDef.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: "admin-tok"})
+	recStandaloneDef := httptest.NewRecorder()
+	router.ServeHTTP(recStandaloneDef, reqStandaloneDef)
+	if recStandaloneDef.Code != http.StatusSeeOther {
+		t.Fatalf("expected 303 creating defect without test case, got %d", recStandaloneDef.Code)
 	}
 
 	// 3. Defect with new_test_case_title creates a library test case and links it.
 	goodDef := url.Values{
-		"csrf_token":               {"admin-csrf"},
-		"project_id":               {"1"},
-		"title":                    {"Checkout crash"},
-		"severity":                 {"High"},
-		"priority":                 {"P1"},
-		"new_test_case_title":      {"Verify checkout flow"},
+		"csrf_token":                {"admin-csrf"},
+		"project_id":                {"1"},
+		"title":                     {"Checkout crash"},
+		"severity":                  {"High"},
+		"priority":                  {"P1"},
+		"new_test_case_title":       {"Verify checkout flow"},
 		"new_test_case_category_id": {"1"},
 	}
 	reqGoodDef := httptest.NewRequest(http.MethodPost, "/defects", strings.NewReader(goodDef.Encode()))
@@ -2065,5 +2291,10 @@ func TestBasePathVeritySlug(t *testing.T) {
 	}
 	if strings.Contains(body, "Quality operations workspace") || strings.Contains(body, "Review assessments") {
 		t.Fatalf("expected removed sidebar items to be absent")
+	}
+
+	previewHTML := rewriteHTMLBasePath(`<button data-url="/executions/evidence/4">`, "/verity")
+	if !strings.Contains(previewHTML, `data-url="/verity/executions/evidence/4"`) {
+		t.Fatalf("expected evidence preview URL to include the base path, got %q", previewHTML)
 	}
 }

@@ -14,12 +14,17 @@
   </div>
 
   <div class="v-topbar-right">
+    <button type="button" data-theme-toggle class="v-theme-toggle" aria-pressed="false" aria-label="Switch to dark mode" title="Switch to dark mode">
+      <span data-theme-icon="moon">{{template "icon" "moon"}}</span>
+      <span data-theme-icon="sun" class="d-none">{{template "icon" "sun"}}</span>
+      <span data-theme-label>Dark mode</span>
+    </button>
     <button id="global-search-open-btn" type="button" data-bs-toggle="modal" data-bs-target="#globalSearchModal" aria-label="Search workspace" title="Search workspace (⌘K)" class="v-icon-btn" style="padding:8px;">
       {{template "icon" "search"}}
     </button>
     <button id="notif-toggle-btn" type="button" aria-label="Notifications" class="v-icon-btn position-relative" style="padding:8px;">
       {{template "icon" "bell"}}
-      <span class="v-notif-dot"></span>
+      <span class="v-notif-dot d-none"></span>
     </button>
     <button id="start-tour-btn" type="button" aria-label="Start guided tour" title="Start guided tour" class="v-icon-btn" style="padding:8px;">
       {{template "icon" "circle-help"}}
@@ -32,11 +37,10 @@
           {{template "icon" "x"}}
         </button>
       </div>
-      {{range .Notifications}}
-      <p class="mt-3 mb-0 fw-medium" style="font-size:12px;">{{.Title}}</p>
-      <p class="mt-1 mb-0" style="font-size:12px;line-height:20px;color:var(--muted-foreground);">{{.Body}}</p>
-      <a href="{{.Href}}" class="d-inline-flex mt-3 fw-medium" style="font-size:12px;color:var(--primary);">{{.Label}}</a>
-      {{end}}
+      <div id="notif-content" data-unread-count="0"
+           hx-get="/notifications" hx-trigger="load, click from:#notif-toggle-btn" hx-swap="outerHTML">
+        <p class="mt-3 mb-0 text-center" style="font-size:12px;color:var(--muted-foreground);">Loading notifications...</p>
+      </div>
     </div>
   </div>
 </header>

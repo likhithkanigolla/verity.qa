@@ -138,23 +138,46 @@
       <input type="hidden" name="csrf_token" value="{{.Shell.CSRFToken}}" />
       <div>
         <label class="form-label mb-1" style="font-size:12px;font-weight:500;">Execution status <span class="text-danger">*</span></label>
-        <select name="status" required class="form-select form-select-sm" style="height:36px;">
+        <div class="dropdown execution-status-picker" data-execution-status-picker>
+          <input type="hidden" name="status" value="{{.CaseItem.LatestStatus}}" data-execution-status-value />
+          <button type="button"
+                  class="form-control form-control-sm dropdown-toggle execution-status-trigger {{statusClass .CaseItem.LatestStatus}}"
+                  data-bs-toggle="dropdown"
+                  data-execution-status-trigger
+                  aria-haspopup="true"
+                  aria-expanded="false"
+                  aria-label="Execution status">
+            <span data-execution-status-label>{{.CaseItem.LatestStatus}}</span>
+          </button>
+          <div class="dropdown-menu w-100 execution-status-menu" role="menu">
           {{range .ExecStatues}}
-          <option value="{{.}}" {{if eq . $.CaseItem.LatestStatus}}selected{{end}}>{{.}}</option>
+            <button type="button"
+                    class="dropdown-item execution-status-option {{statusClass .}}"
+                    data-execution-status-option
+                    data-status-value="{{.}}"
+                    data-status-class="{{statusClass .}}"
+                    role="menuitemradio"
+                    aria-checked="{{if eq . $.CaseItem.LatestStatus}}true{{else}}false{{end}}">
+              <span class="execution-status-dot" aria-hidden="true"></span>
+              <span>{{.}}</span>
+              <span class="execution-status-check" data-status-check aria-hidden="true">{{if eq . $.CaseItem.LatestStatus}}&#10003;{{end}}</span>
+            </button>
           {{end}}
-        </select>
+          </div>
+        </div>
       </div>
       <div>
         <label class="form-label mb-1" style="font-size:12px;font-weight:500;">Actual result <span class="text-danger">*</span></label>
         <textarea name="actual_result" rows="2" required placeholder="Describe what actually happened during execution" class="form-control form-control-sm"></textarea>
       </div>
       <div>
-        <label class="form-label mb-1" style="font-size:12px;font-weight:500;">Execution notes <span class="text-danger">*</span></label>
-        <textarea name="notes" rows="2" required placeholder="Environment details, observations, or blockers" class="form-control form-control-sm"></textarea>
+        <label class="form-label mb-1" style="font-size:12px;font-weight:500;">Execution notes (optional)</label>
+        <textarea name="notes" rows="2" placeholder="Environment details, observations, or blockers" class="form-control form-control-sm"></textarea>
       </div>
       <div>
         <label class="form-label mb-1" style="font-size:12px;font-weight:500;">Attach evidence (optional, multiple files, max 50 MB each)</label>
-        <input name="evidence" type="file" multiple accept="image/*,video/*,.png,.jpg,.jpeg,.gif,.webp,.mp4,.webm,.mov,.ogg,.m4v,.pdf,.txt,.log,.csv,.json,.md" class="form-control form-control-sm" />
+        <input name="evidence" type="file" multiple data-evidence-paste accept="image/*,video/*,.png,.jpg,.jpeg,.gif,.webp,.mp4,.webm,.mov,.ogg,.m4v,.pdf,.txt,.log,.csv,.json,.md" class="form-control form-control-sm" />
+        <p data-evidence-paste-status class="mt-1 mb-0" style="font-size:10px;color:var(--muted-foreground);">Tip: paste a screenshot with Ctrl+V while focused in this form.</p>
         <p class="mt-1 mb-0" style="font-size:10px;color:var(--muted-foreground);">Allowed: Images, Videos (MP4, WebM, MOV, OGG), PDF, TXT, LOG, CSV, JSON, MD</p>
       </div>
       <button type="submit" class="v-btn-primary-sm justify-content-center" style="height:36px;">
@@ -214,6 +237,43 @@
     <div class="p-4 text-center" style="font-size:12px;color:var(--muted-foreground);">No execution attempts recorded yet.</div>
     {{end}}
   </div>
+</section>
+
+<section class="v-panel mt-3">
+  <div class="v-panel-header">
+    <div>
+      <h2 class="v-panel-title">Discussion ({{len .Comments}})</h2>
+      <p class="v-panel-subtitle">Coordinate on this test case execution.</p>
+    </div>
+  </div>
+  <div class="v-divide-y">
+    {{range .Comments}}
+    <div class="p-3">
+      <div class="d-flex align-items-center gap-2">
+        <span class="v-avatar {{avatarClass .AuthorTone}}" style="width:24px;height:24px;font-size:9px;">{{.AuthorInitials}}</span>
+        <span class="fw-medium" style="font-size:12px;">{{.AuthorName}}</span>
+        <time class="ms-auto" style="font-size:10px;color:var(--muted-foreground);">{{.CreatedAt.Format "Jan 2, 2006 15:04"}}</time>
+      </div>
+      <p class="discussion-comment-body mt-2 mb-0">{{.Body}}</p>
+    </div>
+    {{else}}
+    <p class="p-3 mb-0" style="font-size:12px;color:var(--muted-foreground);">No comments yet.</p>
+    {{end}}
+  </div>
+  {{if .CanComment}}
+  <form hx-post="/executions/{{.Instance.ID}}/cases/{{.CaseItem.ID}}/comments"
+        hx-target="#execution-run-content" hx-swap="innerHTML"
+        class="p-3 border-top d-flex flex-column gap-2">
+    <input type="hidden" name="csrf_token" value="{{.Shell.CSRFToken}}" />
+    <label for="execution-comment-body" class="form-label mb-0" style="font-size:12px;font-weight:500;">Add a comment</label>
+    {{template "comment_mention_controls" .}}
+    <textarea id="execution-comment-body" name="body" required maxlength="5000" rows="3" class="form-control form-control-sm" placeholder="Share an update or ask a question..."></textarea>
+    <div class="d-flex align-items-center justify-content-between">
+      <span style="font-size:10px;color:var(--muted-foreground);">Up to 5000 characters.</span>
+      <button type="submit" class="v-btn-primary-sm">Post comment</button>
+    </div>
+  </form>
+  {{end}}
 </section>
 {{if .CanEditSpec}}
 <div class="modal fade" id="editCaseSpecModal" tabindex="-1" aria-hidden="true">

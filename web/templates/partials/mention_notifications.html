@@ -1,0 +1,20 @@
+{{define "mention_notifications"}}
+<div id="notif-content" data-unread-count="{{.UnreadCount}}"
+     hx-get="/notifications" hx-trigger="click from:#notif-toggle-btn" hx-swap="outerHTML">
+  {{range .Notifications}}
+  <form method="post" action="/notifications/{{.ID}}/open" class="mt-2">
+    <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}" />
+    <button type="submit" class="v-notification-item {{if not .Read}}is-unread{{end}}">
+      <span class="d-flex align-items-center justify-content-between gap-2">
+        <span class="fw-semibold">{{.ActorName}} mentioned you</span>
+        {{if not .Read}}<span class="v-notification-unread" aria-label="Unread"></span>{{end}}
+      </span>
+      <span class="d-block mt-1" style="color:var(--muted-foreground);">{{.Body}}</span>
+      <time class="d-block mt-1" style="font-size:10px;color:var(--muted-foreground);">{{.CreatedAt.Format "Jan 2, 2006 15:04"}}</time>
+    </button>
+  </form>
+  {{else}}
+  <p class="mt-3 mb-0 text-center" style="font-size:12px;color:var(--muted-foreground);">No mentions yet.</p>
+  {{end}}
+</div>
+{{end}}

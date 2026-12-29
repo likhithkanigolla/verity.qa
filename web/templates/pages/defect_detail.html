@@ -118,7 +118,8 @@
               hx-target="#defect-detail-content" hx-swap="innerHTML"
               class="d-flex align-items-center gap-2 border-top pt-2">
           <input type="hidden" name="csrf_token" value="{{.Shell.CSRFToken}}" />
-          <input name="evidence" type="file" multiple required accept="image/*,video/*,.png,.jpg,.jpeg,.gif,.webp,.mp4,.webm,.mov,.ogg,.m4v,.pdf,.txt,.log,.csv,.json,.md" class="form-control form-control-sm" />
+          <input name="evidence" type="file" multiple required data-evidence-paste accept="image/*,video/*,.png,.jpg,.jpeg,.gif,.webp,.mp4,.webm,.mov,.ogg,.m4v,.pdf,.txt,.log,.csv,.json,.md" class="form-control form-control-sm" />
+          <span data-evidence-paste-status class="small" style="color:var(--muted-foreground);">Paste a screenshot with Ctrl+V while focused here.</span>
           <button type="submit" class="v-btn-outline-sm flex-shrink-0">Upload</button>
         </form>
         {{end}}
@@ -142,6 +143,43 @@
     </section>
   </div>
 </div>
+
+<section class="v-panel mt-3">
+  <div class="v-panel-header">
+    <div>
+      <h2 class="v-panel-title">Discussion ({{len .Comments}})</h2>
+      <p class="v-panel-subtitle">Discuss updates and coordinate on this defect.</p>
+    </div>
+  </div>
+  <div class="v-divide-y">
+    {{range .Comments}}
+    <div class="p-3">
+      <div class="d-flex align-items-center gap-2">
+        <span class="v-avatar {{avatarClass .AuthorTone}}" style="width:24px;height:24px;font-size:9px;">{{.AuthorInitials}}</span>
+        <span class="fw-medium" style="font-size:12px;">{{.AuthorName}}</span>
+        <time class="ms-auto" style="font-size:10px;color:var(--muted-foreground);">{{.CreatedAt.Format "Jan 2, 2006 15:04"}}</time>
+      </div>
+      <p class="discussion-comment-body mt-2 mb-0">{{.Body}}</p>
+    </div>
+    {{else}}
+    <p class="p-3 mb-0" style="font-size:12px;color:var(--muted-foreground);">No comments yet.</p>
+    {{end}}
+  </div>
+  {{if .CanComment}}
+  <form hx-post="/defects/{{.Defect.ID}}/comments"
+        hx-target="#defect-detail-content" hx-swap="innerHTML"
+        class="p-3 border-top d-flex flex-column gap-2">
+    <input type="hidden" name="csrf_token" value="{{.Shell.CSRFToken}}" />
+    <label for="defect-comment-body" class="form-label mb-0" style="font-size:12px;font-weight:500;">Add a comment</label>
+    {{template "comment_mention_controls" .}}
+    <textarea id="defect-comment-body" name="body" required maxlength="5000" rows="3" class="form-control form-control-sm" placeholder="Share an update or ask a question..."></textarea>
+    <div class="d-flex align-items-center justify-content-between">
+      <span style="font-size:10px;color:var(--muted-foreground);">Up to 5000 characters.</span>
+      <button type="submit" class="v-btn-primary-sm">Post comment</button>
+    </div>
+  </form>
+  {{end}}
+</section>
 
 {{if .CanEdit}}
 <div class="modal fade" id="editDefectModal" tabindex="-1" aria-hidden="true">
