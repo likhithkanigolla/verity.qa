@@ -134,6 +134,11 @@
         if (!trigger) return;
         e.preventDefault();
         var url = trigger.getAttribute("data-url") || "";
+        var metaBP = document.querySelector('meta[name="base-path"]');
+        var bp = metaBP ? metaBP.getAttribute("content") : "";
+        if (bp && url.indexOf("/") === 0 && url.indexOf("//") !== 0 && url.indexOf(bp + "/") !== 0) {
+          url = bp + url;
+        }
         var name = trigger.getAttribute("data-name") || "Evidence";
         var ctype = (trigger.getAttribute("data-ctype") || "").toLowerCase();
         var inlineUrl = url + (url.indexOf("?") === -1 ? "?inline=1" : "&inline=1");

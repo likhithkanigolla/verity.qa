@@ -459,8 +459,8 @@ func (s *Store) Create(ctx context.Context, input CreateInput, actor *auth.Sessi
 	}
 
 	vis := strings.ToLower(strings.TrimSpace(input.TestCasesVisibility))
-	if vis != "private" {
-		vis = "public"
+	if vis != "public" {
+		vis = "private"
 	}
 
 	initials := users.ComputeInitials(input.Name)
@@ -528,8 +528,8 @@ func (s *Store) Update(ctx context.Context, projectID int64, input UpdateInput, 
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	vis := strings.ToLower(strings.TrimSpace(input.TestCasesVisibility))
-	if vis != "private" {
-		vis = "public"
+	if vis != "public" {
+		vis = "private"
 	}
 
 	initials := users.ComputeInitials(input.Name)

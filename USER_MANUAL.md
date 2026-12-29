@@ -38,9 +38,9 @@ The Overview page provides a live snapshot of your QA operations (for the select
 
 ## 3. Projects & Project Test Suites (`/verity/projects`)
 
-1. **Create & Edit a Project:** Click **New project**, provide a project code (e.g., `PRJ-002`), name, description, and owner. In **Edit project**, you can also configure **Test cases visibility**:
+1. **Create & Edit a Project:** Click **New project**, provide a project code (e.g., `PRJ-002`), name, description, and owner. New projects default to **Private** test case visibility (which can also be changed anytime in **Edit project**):
+   - **Private (Default):** Project-originated and imported test cases remain isolated to this project (allowing independent `TC-XXXX` codes per project) and are hidden from the public Test Case Library. Switching a project from Public to Private automatically moves its project-originated test cases out of the public library.
    - **Public:** Test cases created on or imported into this project are added to the global Test Case Library and linked to the project.
-   - **Private:** Project-originated test cases remain private to this project and are hidden from the public Test Case Library. Switching a project from Public to Private automatically moves its project-originated test cases out of the public library.
 2. **Manage Members:** Open a project (`/verity/projects/{id}`) and click **+ Add / update** under **Project members** to assign project-level roles.
 3. **Archive, Restore & Delete:** Click **Archive** to retire a project, **Restore to Active** to reactivate it, or **Delete project** (with confirmation) to remove it.
 4. **Select or Create Project Test Cases:**

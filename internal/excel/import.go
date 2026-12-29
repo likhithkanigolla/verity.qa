@@ -428,7 +428,8 @@ func ImportWorkbookWithOptions(ctx context.Context, pool *pgxpool.Pool, f *excel
 			JOIN test_categories cat ON cat.id = tc.category_id
 			JOIN test_case_versions v ON v.test_case_id = tc.id AND v.version_number = tc.current_version_number
 			WHERE tc.code = $1
-		`, tc.Code).Scan(&existingID, &existingVerID, &curVerNum,
+			  AND (($2::bigint IS NULL AND tc.project_id IS NULL) OR tc.project_id = $2::bigint)
+		`, tc.Code, importProjID).Scan(&existingID, &existingVerID, &curVerNum,
 			&exCat, &exMod, &exPri, &exScen, &exTitle, &exDesc, &exPre, &exIn, &exStepsRaw, &exExp)
 		if err == nil {
 			var exStepsSlice []string
@@ -437,6 +438,10 @@ func ImportWorkbookWithOptions(ctx context.Context, pool *pgxpool.Pool, f *excel
 			if len(changed) == 0 {
 				tcIDByCode[tc.Code] = existingID
 				tcVerByCode[tc.Code] = existingVerID
+				_, _ = tx.Exec(ctx,
+					`INSERT INTO project_test_cases (project_id, test_case_id, added_by) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
+					projectID, existingID, actor.ID,
+				)
 				summary.TestCasesSkipped++
 				continue
 			}

@@ -377,7 +377,7 @@ func basePathMiddleware(basePath string, next http.Handler) http.Handler {
 }
 
 func rewriteHTMLBasePath(html, basePath string) string {
-	attrs := []string{`href="`, `src="`, `action="`, `hx-get="`, `hx-post="`}
+	attrs := []string{`href="`, `src="`, `action="`, `hx-get="`, `hx-post="`, `data-url="`}
 	for _, attr := range attrs {
 		// Temporarily protect already-prefixed and protocol-relative URLs.
 		html = strings.ReplaceAll(html, attr+"//", attr+"__PROTO__")

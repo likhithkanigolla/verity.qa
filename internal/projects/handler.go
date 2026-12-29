@@ -116,11 +116,12 @@ func (h *Handler) CreateProject(w http.ResponseWriter, r *http.Request) {
 
 	ownerID, _ := strconv.ParseInt(r.FormValue("owner_id"), 10, 64)
 	input := CreateInput{
-		Code:        strings.TrimSpace(r.FormValue("code")),
-		Name:        strings.TrimSpace(r.FormValue("name")),
-		Description: strings.TrimSpace(r.FormValue("description")),
-		OwnerID:     ownerID,
-		Status:      strings.TrimSpace(r.FormValue("status")),
+		Code:                strings.TrimSpace(r.FormValue("code")),
+		Name:                strings.TrimSpace(r.FormValue("name")),
+		Description:         strings.TrimSpace(r.FormValue("description")),
+		OwnerID:             ownerID,
+		Status:              strings.TrimSpace(r.FormValue("status")),
+		TestCasesVisibility: strings.TrimSpace(r.FormValue("test_cases_visibility")),
 	}
 	if input.Name == "" {
 		h.renderListError(w, r, actor, http.StatusUnprocessableEntity, "Project name is required.")

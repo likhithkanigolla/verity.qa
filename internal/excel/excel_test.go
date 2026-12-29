@@ -216,3 +216,24 @@ func TestValidateWorkbook_ctOP(t *testing.T) {
 	t.Logf("ctOP parsed: test_cases=%d executions=%d evidence=%d defects=%d requirements=%d sample_ignored=%d",
 		len(parsed.TestCases), len(parsed.Executions), len(parsed.Evidence), len(parsed.Defects), len(parsed.Requirements), parsed.SampleRowsFound)
 }
+
+func TestValidateWorkbook_SmartCity(t *testing.T) {
+	scPath := filepath.Clean(filepath.Join("..", "..", "..", "SmartCity_Digital_Twin_QA_Release_Workbook.xlsx"))
+	f, err := excelize.OpenFile(scPath)
+	if err != nil {
+		t.Skipf("SmartCity_Digital_Twin_QA_Release_Workbook.xlsx not present: %v", err)
+		return
+	}
+	defer func() { _ = f.Close() }()
+
+	parsed, errs := ValidateWorkbook(f)
+	if len(errs) > 0 {
+		t.Fatalf("unexpected validation errors on SmartCity (first 5): %+v", errs[:min(5, len(errs))])
+	}
+	uniq := make(map[string]int)
+	for _, tc := range parsed.TestCases {
+		uniq[tc.Code]++
+	}
+	t.Logf("SmartCity parsed: test_cases=%d unique_codes=%d executions=%d evidence=%d defects=%d requirements=%d sample_ignored=%d",
+		len(parsed.TestCases), len(uniq), len(parsed.Executions), len(parsed.Evidence), len(parsed.Defects), len(parsed.Requirements), parsed.SampleRowsFound)
+}
