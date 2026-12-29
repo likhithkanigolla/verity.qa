@@ -7,7 +7,7 @@ Verity QA is a modular monolith QA Management System built with **Go**, **Chi**,
 - **Backend:** Go (`verity-qa`), [Chi](https://github.com/go-chi/chi) v5 router
 - **Frontend:** Go `html/template`, HTMX 2.0.4 (local), Bootstrap 5.3.3 (local), `verity.css`, inline SVG icons (zero CDN dependencies)
 - **Database:** PostgreSQL via `github.com/jackc/pgx/v5/pgxpool`
-- **Migrations:** `github.com/golang-migrate/v4` (`db/migrations/`, versions `000001`–`000013`)
+- **Migrations:** `github.com/golang-migrate/v4` (`db/migrations/`, versions `000001`–`000017`)
 - **Spreadsheets:** `github.com/xuri/excelize/v2` (12-sheet QA workbook import/export with Scenario Type & re-import version confirmation + bulk CSV/XLSX import)
 - **Security:** Argon2id password hashing, HTTP-only server-side session cookies, CSRF tokens on state-changing requests, server-side RBAC, formula-injection sanitization on spreadsheet exports, and path-traversal-safe local evidence storage (up to 50 MB per file, supporting images, videos, PDFs, and logs).
 
